@@ -74,16 +74,17 @@ Topic: ${topic}
 Question Type: ${type}
 Difficulty: ${difficulty}
 
-Return ONLY valid JSON. Do not add markdown.
+Return ONLY a JSON array. No markdown. No explanation.
 
+Example format:
 [
   {
-    "question": "",
-    "type": "",
-    "marks": "",
-    "expectedAnswer": "",
-    "keywords": [],
-    "followUp": ""
+    "question": "Question text",
+    "type": "Short Answer",
+    "marks": "5",
+    "expectedAnswer": "Expected answer text",
+    "keywords": ["keyword1", "keyword2"],
+    "followUp": "Follow up viva question"
   }
 ]
 `;
@@ -93,16 +94,32 @@ Return ONLY valid JSON. Do not add markdown.
       contents: prompt,
     });
 
-    let text = response.text;
+    let text =
+      response.text ||
+      response.candidates?.[0]?.content?.parts?.[0]?.text ||
+      "";
+
+    console.log("GEMINI RAW RESPONSE:", text);
+
     text = text.replace(/```json/g, "").replace(/```/g, "").trim();
 
-    const questions = JSON.parse(text);
+    const start = text.indexOf("[");
+    const end = text.lastIndexOf("]");
+
+    if (start === -1 || end === -1) {
+      throw new Error("No JSON array found in Gemini response");
+    }
+
+    const jsonText = text.substring(start, end + 1);
+    const questions = JSON.parse(jsonText);
 
     res.json({ questions });
+
   } catch (error) {
-    console.error(error);
+    console.error("QUESTION GENERATION ERROR:", error.message);
+
     res.status(500).json({
-      error: "Failed to generate questions",
+      error: error.message,
     });
   }
 });

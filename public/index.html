@@ -235,9 +235,9 @@ async function generateQuestions() {
     document.getElementById("loading").style.display = "none";
 
     if (!data.questions) {
-      alert("Could not generate questions");
-      return;
-    }
+  alert("Could not generate questions: " + (data.error || "Unknown error"));
+  return;
+}
 
     allQuestions = data.questions;
     currentQuestionIndex = 0;
