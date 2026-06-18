@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>BDS AI Exam Coach</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f8fb;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 750px;
+      margin: auto;
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      box-shadow: 0 0 15px #ccc;
+    }
+
+    h1 {
+      text-align: center;
+      color: #0b7285;
+    }
+
+    label {
+      font-weight: bold;
+      margin-top: 15px;
+      display: block;
+    }
+
+    input, select, textarea, button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 10px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+
+    button {
+      background: #0b7285;
+      color: white;
+      border: none;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #095c6b;
+    }
+
+    .card {
+      background: #e7f5ff;
+      padding: 20px;
+      border-radius: 12px;
+      margin-top: 20px;
+    }
+
+    .answer {
+      background: #d3f9d8;
+      padding: 15px;
+      border-radius: 10px;
+      margin-top: 12px;
+      display: none;
+    }
+
+    .loading {
+      text-align: center;
+      font-weight: bold;
+      color: #0b7285;
+      display: none;
+      margin-top: 20px;
+    }
+
+    #chatBox {
+      display: none;
+      margin-top: 20px;
+    }
+
+    #chatReply {
+      background: #fff3bf;
+    }
+
+    .progress {
+      font-weight: bold;
+      color: #0b7285;
+      margin-bottom: 10px;
+    }
+
+    .end-btn {
+      background: #c92a2a;
+    }
+
+    .end-btn:hover {
+      background: #a51111;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+  <h1>🦷 BDS AI Exam Coach</h1>
+
+  <label>Subject</label>
+  <select id="subject" onchange="handleSubjectChange()">
+    <option>Oral Surgery</option>
+    <option>Prosthodontics</option>
+    <option>Orthodontics</option>
+    <option>Periodontics</option>
+    <option>Conservative Dentistry</option>
+    <option>Oral Medicine and Radiology</option>
+    <option>Public Health Dentistry</option>
+    <option value="Others">Others / Chat Mode</option>
+  </select>
+
+  <div id="studyOptions">
+    <label>Topic</label>
+    <input id="topic" placeholder="Example: Impacted Mandibular Third Molar">
+
+    <label>Number of Questions</label>
+    <input id="questionCount" type="number" min="1" max="20" value="5">
+
+    <label>Question Type</label>
+    <select id="type">
+      <option>Mixed</option>
+      <option>1 Mark</option>
+      <option>5 Mark Short Notes</option>
+      <option>10 Mark Long Essay</option>
+      <option>Viva Questions</option>
+      <option>Clinical Case Questions</option>
+    </select>
+
+    <label>Difficulty</label>
+    <select id="difficulty">
+      <option>University Exam Level</option>
+      <option>Easy Revision</option>
+      <option>Final Exam Tough Level</option>
+      <option>Viva Practical Level</option>
+    </select>
+  </div>
+
+  <button onclick="startSession()">Start Session</button>
+
+  <p class="loading" id="loading">Generating fresh BDS questions...</p>
+
+  <div id="questionsBox"></div>
+
+  <div id="chatBox">
+    <h2>💬 Free Talk Session</h2>
+
+    <textarea id="chatInput" rows="4" placeholder="Ask anything or say how you feel..."></textarea>
+
+    <button onclick="sendChat()">Ask AI</button>
+
+    <div id="chatReply" class="card"></div>
+
+    <button class="end-btn" onclick="endSession()">End Session</button>
+  </div>
+</div>
+
+<script>
+let allQuestions = [];
+let currentQuestionIndex = 0;
+
+function handleSubjectChange() {
+  const subject = document.getElementById("subject").value;
+
+  document.getElementById("questionsBox").innerHTML = "";
+  document.getElementById("chatReply").innerHTML = "";
+
+  if (subject === "Others") {
+    document.getElementById("studyOptions").style.display = "none";
+  } else {
+    document.getElementById("studyOptions").style.display = "block";
+    document.getElementById("chatBox").style.display = "none";
+  }
+}
+
+async function startSession() {
+  const subject = document.getElementById("subject").value;
+
+  document.getElementById("questionsBox").innerHTML = "";
+  document.getElementById("chatReply").innerHTML = "";
+
+  if (subject === "Others") {
+    document.getElementById("chatBox").style.display = "block";
+    return;
+  }
+
+  await generateQuestions();
+}
+
+async function generateQuestions() {
+  const subject = document.getElementById("subject").value;
+  const topic = document.getElementById("topic").value;
+  const type = document.getElementById("type").value;
+  const difficulty = document.getElementById("difficulty").value;
+  const questionCount = document.getElementById("questionCount").value;
+
+  document.getElementById("chatBox").style.display = "none";
+
+  if (!topic.trim()) {
+    alert("Please enter a topic");
+    return;
+  }
+
+  if (questionCount < 1 || questionCount > 20) {
+    alert("Please enter question count between 1 and 20");
+    return;
+  }
+
+  document.getElementById("loading").style.display = "block";
+
+  try {
+    const response = await fetch("/generate-questions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        subject,
+        topic,
+        type,
+        difficulty,
+        questionCount
+      })
+    });
+
+    const data = await response.json();
+
+    document.getElementById("loading").style.display = "none";
+
+    if (!data.questions) {
+      alert("Could not generate questions");
+      return;
+    }
+
+    allQuestions = data.questions;
+    currentQuestionIndex = 0;
+    showCurrentQuestion();
+
+  } catch (error) {
+    document.getElementById("loading").style.display = "none";
+    alert("Error generating questions");
+    console.error(error);
+  }
+}
+
+function showCurrentQuestion() {
+  const box = document.getElementById("questionsBox");
+  const q = allQuestions[currentQuestionIndex];
+
+  box.innerHTML = `
+    <div class="card">
+      <p class="progress">
+        Question ${currentQuestionIndex + 1} of ${allQuestions.length}
+      </p>
+
+      <p><b>Type:</b> ${q.type}</p>
+      <p><b>Marks:</b> ${q.marks}</p>
+
+      <h2>${q.question}</h2>
+
+      <textarea placeholder="Type your answer here..." rows="5"></textarea>
+
+      <button onclick="showAnswer()">Show Expected Answer</button>
+
+      <div class="answer" id="answerBox">
+        <p><b>Expected Answer:</b></p>
+        <p>${q.expectedAnswer}</p>
+
+        <p><b>Important Keywords:</b></p>
+        <p>${q.keywords.join(", ")}</p>
+
+        <p><b>Follow-up Viva Question:</b></p>
+        <p>${q.followUp}</p>
+      </div>
+
+      <button onclick="nextQuestion()">Next Question</button>
+    </div>
+  `;
+}
+
+function showAnswer() {
+  document.getElementById("answerBox").style.display = "block";
+}
+
+function nextQuestion() {
+  currentQuestionIndex++;
+
+  if (currentQuestionIndex >= allQuestions.length) {
+    document.getElementById("questionsBox").innerHTML = `
+      <div class="card">
+        <h2>Session Completed 🎉</h2>
+        <p>You completed ${allQuestions.length} questions.</p>
+        <p>Good job. Take a short break and revise your weak answers once.</p>
+      </div>
+    `;
+    return;
+  }
+
+  showCurrentQuestion();
+}
+
+async function sendChat() {
+  const message = document.getElementById("chatInput").value;
+
+  if (!message.trim()) {
+    alert("Please type something");
+    return;
+  }
+
+  document.getElementById("chatReply").innerHTML = "Thinking...";
+
+  try {
+    const response = await fetch("/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ message })
+    });
+
+    const data = await response.json();
+
+    document.getElementById("chatReply").innerHTML = `
+      <p><b>You:</b> ${message}</p>
+      <p><b>AI:</b> ${data.reply}</p>
+    `;
+
+    document.getElementById("chatInput").value = "";
+
+  } catch (error) {
+    document.getElementById("chatReply").innerHTML = "Something went wrong.";
+    console.error(error);
+  }
+}
+
+async function endSession() {
+  try {
+    const response = await fetch("/end-session", {
+      method: "POST"
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      alert("Session ended successfully");
+      document.getElementById("chatReply").innerHTML = "";
+    } else {
+      alert("no problem");
+    }
+
+  } catch (error) {
+    alert("Error ending session ");
+    console.error(error);
+  }
+}
+</script>
+
+</body>
+</html>
