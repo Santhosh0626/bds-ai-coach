@@ -395,7 +395,7 @@ async function sendChat() {
 
     document.getElementById("chatReply").innerHTML = `
       <p><b>You:</b> ${message}</p>
-      <p><b>AI:</b> ${data.reply}</p>
+      <p><b>AI:</b> ${data.reply || "No reply received"}</p>
     `;
 
     document.getElementById("chatInput").value = "";

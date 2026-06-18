@@ -181,19 +181,23 @@ Student: ${message}
 `,
     });
 
-    const aiReply = response.text;
+    const aiReply =
+      response.text ||
+      response.candidates?.[0]?.content?.parts?.[0]?.text ||
+      "Sorry, I could not generate a reply.";
 
     saveChatToFile(message, aiReply);
 
     res.json({ reply: aiReply });
+
   } catch (error) {
     console.error(error);
     res.status(500).json({
       error: "Chat failed",
+      reply: "Something went wrong while replying."
     });
   }
 });
-
 app.post("/end-session", async (req, res) => {
   try {
     await sendChatLogToMail();
