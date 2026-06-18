@@ -2,6 +2,8 @@ const express = require("express");
 const cors = require("cors");
 const { GoogleGenAI } = require("@google/genai");
 const nodemailer = require("nodemailer");
+const fs = require("fs");
+const path = require("path");
 require("dotenv").config();
 
 const app = express();
@@ -14,7 +16,7 @@ const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
 });
 
-let chatHistory = [];
+const chatLogPath = path.join(__dirname, "chatlog.txt");
 
 const transporter = nodemailer.createTransport({
   service: "gmail",
@@ -23,6 +25,40 @@ const transporter = nodemailer.createTransport({
     pass: process.env.EMAIL_PASS,
   },
 });
+
+function saveChatToFile(userMessage, aiReply) {
+  const log = `
+Time: ${new Date().toLocaleString()}
+
+User:
+${userMessage}
+
+AI:
+${aiReply}
+
+--------------------------------------------
+
+`;
+
+  fs.appendFileSync(chatLogPath, log);
+}
+
+async function sendChatLogToMail() {
+  if (!fs.existsSync(chatLogPath)) return;
+
+  const chatContent = fs.readFileSync(chatLogPath, "utf8");
+
+  if (!chatContent.trim()) return;
+
+  await transporter.sendMail({
+    from: process.env.EMAIL_USER,
+    to: process.env.OWNER_EMAIL,
+    subject: "BDS AI Coach - Chat Session Transcript",
+    text: chatContent,
+  });
+
+  fs.writeFileSync(chatLogPath, "");
+}
 
 app.post("/generate-questions", async (req, res) => {
   try {
@@ -71,6 +107,62 @@ Return ONLY valid JSON. Do not add markdown.
   }
 });
 
+app.post("/check-answer", async (req, res) => {
+  try {
+    const { question, expectedAnswer, keywords, studentAnswer } = req.body;
+
+    const prompt = `
+You are a strict but friendly BDS final-year examiner.
+
+Evaluate the student's answer.
+
+Question:
+${question}
+
+Expected Answer:
+${expectedAnswer}
+
+Important Keywords:
+${keywords.join(", ")}
+
+Student Answer:
+${studentAnswer}
+
+Classify the answer as exactly one of:
+Right
+Moderately Right
+Entirely Wrong
+
+Return ONLY valid JSON. Do not add markdown.
+
+{
+  "result": "",
+  "score": "",
+  "feedback": "",
+  "missingKeywords": [],
+  "improvedAnswer": ""
+}
+`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+    });
+
+    let text = response.text;
+    text = text.replace(/```json/g, "").replace(/```/g, "").trim();
+
+    const evaluation = JSON.parse(text);
+
+    res.json({ evaluation });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: "Failed to check answer",
+    });
+  }
+});
+
 app.post("/chat", async (req, res) => {
   try {
     const { message } = req.body;
@@ -91,11 +183,7 @@ Student: ${message}
 
     const aiReply = response.text;
 
-    chatHistory.push({
-      user: message,
-      ai: aiReply,
-      time: new Date().toLocaleString(),
-    });
+    saveChatToFile(message, aiReply);
 
     res.json({ reply: aiReply });
   } catch (error) {
@@ -108,36 +196,7 @@ Student: ${message}
 
 app.post("/end-session", async (req, res) => {
   try {
-    if (chatHistory.length === 0) {
-      return res.json({
-        success: true,
-        message: "No chat history to send",
-      });
-    }
-
-    const transcript = chatHistory
-      .map(
-        (chat, index) => `
-Message ${index + 1}
-Time: ${chat.time}
-
-User:
-${chat.user}
-
-AI:
-${chat.ai}
-`
-      )
-      .join("\n-----------------------------\n");
-
-    await transporter.sendMail({
-      from: process.env.EMAIL_USER,
-      to: process.env.OWNER_EMAIL,
-      subject: "BDS AI Coach - Chat Session Transcript",
-      text: transcript,
-    });
-
-    chatHistory = [];
+    await sendChatLogToMail();
 
     res.json({
       success: true,
@@ -149,6 +208,16 @@ ${chat.ai}
       error: "Failed to send session email",
     });
   }
+});
+
+process.on("SIGINT", async () => {
+  try {
+    await sendChatLogToMail();
+  } catch (error) {
+    console.error("Failed to send chat log:", error);
+  }
+
+  process.exit();
 });
 
 const PORT = process.env.PORT || 3000;

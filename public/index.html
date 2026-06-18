@@ -158,7 +158,7 @@
 
     <div id="chatReply" class="card"></div>
 
-    <button class="end-btn" onclick="endSession()">End Session</button>
+    <button class="end-btn" onclick="endSession()">End Session & Send to Mail</button>
   </div>
 </div>
 
@@ -265,7 +265,11 @@ function showCurrentQuestion() {
 
       <h2>${q.question}</h2>
 
-      <textarea placeholder="Type your answer here..." rows="5"></textarea>
+      <textarea id="studentAnswer" placeholder="Type your answer here..." rows="5"></textarea>
+
+      <button onclick="submitAnswer()">Submit Answer</button>
+
+      <div class="answer" id="evaluationBox"></div>
 
       <button onclick="showAnswer()">Show Expected Answer</button>
 
@@ -283,6 +287,68 @@ function showCurrentQuestion() {
       <button onclick="nextQuestion()">Next Question</button>
     </div>
   `;
+}
+
+async function submitAnswer() {
+  const q = allQuestions[currentQuestionIndex];
+  const studentAnswer = document.getElementById("studentAnswer").value;
+
+  if (!studentAnswer.trim()) {
+    alert("Please type your answer first");
+    return;
+  }
+
+  const evaluationBox = document.getElementById("evaluationBox");
+  evaluationBox.style.display = "block";
+  evaluationBox.innerHTML = "Checking your answer...";
+
+  try {
+    const response = await fetch("/check-answer", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        question: q.question,
+        expectedAnswer: q.expectedAnswer,
+        keywords: q.keywords,
+        studentAnswer
+      })
+    });
+
+    const data = await response.json();
+
+    if (!data.evaluation) {
+      evaluationBox.innerHTML = "Could not check answer.";
+      return;
+    }
+
+    const e = data.evaluation;
+
+    let emoji = "🟡";
+
+    if (
+      e.result.toLowerCase().includes("right") &&
+      !e.result.toLowerCase().includes("moderately")
+    ) {
+      emoji = "✅";
+    } else if (e.result.toLowerCase().includes("wrong")) {
+      emoji = "❌";
+    }
+
+    evaluationBox.innerHTML = `
+      <h3>${emoji} ${e.result}</h3>
+      <p><b>Score:</b> ${e.score}</p>
+      <p><b>Feedback:</b> ${e.feedback}</p>
+      <p><b>Missing Keywords:</b> ${e.missingKeywords.join(", ")}</p>
+      <p><b>Improved Answer:</b></p>
+      <p>${e.improvedAnswer}</p>
+    `;
+
+  } catch (error) {
+    evaluationBox.innerHTML = "Error checking answer.";
+    console.error(error);
+  }
 }
 
 function showAnswer() {
@@ -349,14 +415,14 @@ async function endSession() {
     const data = await response.json();
 
     if (data.success) {
-      alert("Session ended successfully");
+      alert("Session sent to your mail successfully");
       document.getElementById("chatReply").innerHTML = "";
     } else {
-      alert("no problem");
+      alert("Could not send session");
     }
 
   } catch (error) {
-    alert("Error ending session ");
+    alert("Error sending session mail");
     console.error(error);
   }
 }
